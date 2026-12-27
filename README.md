@@ -7,11 +7,11 @@ and an independent verification layer checks each quote against the indexed sour
 
 ## Status
 
-Step 1 of 20 complete — repository scaffold. See [`PLAN.md`](PLAN.md) for the full roadmap.
+Step 2 of 20 complete — versioned doc fetcher. See [`PLAN.md`](PLAN.md) for the full roadmap.
 
 - [x] Phase 1 — Foundations
   - [x] 1. Repo scaffold
-  - [ ] 2. Doc fetcher
+  - [x] 2. Doc fetcher
   - [ ] 3. HTML → structured text
   - [ ] 4. Section-aware chunker
   - [ ] 5. Index store (SQLite + FTS5)
@@ -89,6 +89,12 @@ uv run pre-commit install
 
 # Try the runnable entry points
 uv run grounded-qa check-config
+
+# Download the FastAPI docs into a cached, versioned snapshot (skips if already cached)
+uv run grounded-qa fetch-docs
+# Re-download, pin a label, or take a filtered subset:
+# uv run grounded-qa fetch-docs --force --include tutorial --limit 20
+
 uv run uvicorn --factory grounded_qa.service.app:create_app --reload
 # GET http://127.0.0.1:8000/health → {"status":"ok","version":"0.1.0"}
 ```
