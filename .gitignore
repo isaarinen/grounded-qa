@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+
+# Tooling
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Environment / secrets
+.env
+
+# Data & model artifacts (snapshots/indices are reproducible via CLI)
+data/raw/*
+data/processed/*
+data/*.sqlite*
+data/*.db
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/evals/.gitkeep
+
+# Eval run outputs
+eval_runs/
