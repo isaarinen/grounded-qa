@@ -7,12 +7,12 @@ and an independent verification layer checks each quote against the indexed sour
 
 ## Status
 
-Step 2 of 20 complete — versioned doc fetcher. See [`PLAN.md`](PLAN.md) for the full roadmap.
+Step 3 of 20 complete — HTML section parser. See [`PLAN.md`](PLAN.md) for the full roadmap.
 
 - [x] Phase 1 — Foundations
   - [x] 1. Repo scaffold
   - [x] 2. Doc fetcher
-  - [ ] 3. HTML → structured text
+  - [x] 3. HTML → structured text
   - [ ] 4. Section-aware chunker
   - [ ] 5. Index store (SQLite + FTS5)
 - [ ] Phase 2 — Retrieval (steps 6–9)
@@ -94,6 +94,9 @@ uv run grounded-qa check-config
 uv run grounded-qa fetch-docs
 # Re-download, pin a label, or take a filtered subset:
 # uv run grounded-qa fetch-docs --force --include tutorial --limit 20
+
+# Parse the snapshot into clean, hierarchy-aware sections (data/processed/sections.jsonl)
+uv run grounded-qa parse-docs
 
 uv run uvicorn --factory grounded_qa.service.app:create_app --reload
 # GET http://127.0.0.1:8000/health → {"status":"ok","version":"0.1.0"}
