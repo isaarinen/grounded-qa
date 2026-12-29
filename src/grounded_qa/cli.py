@@ -8,8 +8,14 @@ import typer
 
 from grounded_qa import __version__
 from grounded_qa.config import get_settings
+from grounded_qa.ingest.chunk import chunk_sections, write_chunks_jsonl
 from grounded_qa.ingest.fetch import DEFAULT_SOURCE_BASE_URL, fetch_docs
-from grounded_qa.ingest.parse import find_snapshot_dir, parse_snapshot, write_sections_jsonl
+from grounded_qa.ingest.parse import (
+    find_snapshot_dir,
+    parse_snapshot,
+    read_sections_jsonl,
+    write_sections_jsonl,
+)
 
 app = typer.Typer(help="grounded-qa: verifiable-citation RAG over FastAPI docs.")
 
@@ -112,4 +118,38 @@ def parse_docs_command(
 
     doc_ids = {s.doc_id for s in sections}
     typer.echo(f"Parsed {len(doc_ids)} documents into {count} sections")
+    typer.echo(f"Output: {output_path}")
+
+
+@app.command("chunk-docs")
+def chunk_docs_command(
+    sections_path: Annotated[
+        Path | None, typer.Option("--sections", help="Input sections.jsonl path.")
+    ] = None,
+    output: Annotated[
+        Path | None, typer.Option("--output", "-o", help="Output chunks.jsonl path.")
+    ] = None,
+    max_tokens: Annotated[int, typer.Option("--max-tokens", min=1)] = 400,
+    overlap_tokens: Annotated[int, typer.Option("--overlap-tokens", min=0)] = 80,
+    min_tokens: Annotated[int | None, typer.Option("--min-tokens", min=0)] = None,
+) -> None:
+    """Split section records into ~400-token overlapping chunks with SHA-256 hashes."""
+    settings = get_settings()
+    input_path = sections_path or (settings.data_dir / "processed" / "sections.jsonl")
+    output_path = output or (settings.data_dir / "processed" / "chunks.jsonl")
+    try:
+        sections = read_sections_jsonl(input_path)
+        chunks = chunk_sections(
+            sections,
+            max_tokens=max_tokens,
+            overlap_tokens=overlap_tokens,
+            min_tokens=min_tokens,
+        )
+        count = write_chunks_jsonl(chunks, output_path)
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        typer.echo(f"Failed to chunk sections: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    doc_ids = {c.doc for c in chunks}
+    typer.echo(f"Chunked {len(doc_ids)} documents into {count} chunks")
     typer.echo(f"Output: {output_path}")

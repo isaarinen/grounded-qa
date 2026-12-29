@@ -234,3 +234,13 @@ def write_sections_jsonl(sections: Iterable[Section], output_path: Path) -> int:
             fh.write(json.dumps(asdict(section), ensure_ascii=False) + "\n")
             count += 1
     return count
+
+
+def read_sections_jsonl(input_path: Path) -> list[Section]:
+    """Read section records previously written by ``write_sections_jsonl``."""
+    sections: list[Section] = []
+    with input_path.open("r", encoding="utf-8") as fh:
+        for line in fh:
+            if line.strip():
+                sections.append(Section(**json.loads(line)))
+    return sections
