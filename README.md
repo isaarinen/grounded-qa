@@ -7,14 +7,14 @@ and an independent verification layer checks each quote against the indexed sour
 
 ## Status
 
-Step 4 of 20 complete — section-aware chunker. See [`PLAN.md`](PLAN.md) for the full roadmap.
+Phase 1 (steps 1–5) complete — corpus indexed in SQLite + FTS5. See [`PLAN.md`](PLAN.md) for the full roadmap.
 
 - [x] Phase 1 — Foundations
   - [x] 1. Repo scaffold
   - [x] 2. Doc fetcher
   - [x] 3. HTML → structured text
   - [x] 4. Section-aware chunker
-  - [ ] 5. Index store (SQLite + FTS5)
+  - [x] 5. Index store (SQLite + FTS5)
 - [ ] Phase 2 — Retrieval (steps 6–9)
 - [ ] Phase 3 — Generation & provenance (steps 10–13)
 - [ ] Phase 4 — Evals (steps 14–17)
@@ -100,6 +100,11 @@ uv run grounded-qa parse-docs
 
 # Chunk sections into ~400-token overlapping chunks with stable IDs and SHA-256 hashes
 uv run grounded-qa chunk-docs
+
+# Build (upsert-safe) the SQLite + FTS5 index, inspect stats, and try a BM25 search
+uv run grounded-qa index build
+uv run grounded-qa index stats
+uv run grounded-qa index search "dependency injection security" --limit 3
 
 uv run uvicorn --factory grounded_qa.service.app:create_app --reload
 # GET http://127.0.0.1:8000/health → {"status":"ok","version":"0.1.0"}

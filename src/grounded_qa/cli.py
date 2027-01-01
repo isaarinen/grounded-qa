@@ -1,5 +1,6 @@
 """Command-line entry point for grounded-qa."""
 
+import sqlite3
 from pathlib import Path
 from typing import Annotated
 
@@ -16,8 +17,16 @@ from grounded_qa.ingest.parse import (
     read_sections_jsonl,
     write_sections_jsonl,
 )
+from grounded_qa.retrieval.index import (
+    build_index,
+    get_index_stats,
+    read_chunks_jsonl,
+    search_bm25,
+)
 
 app = typer.Typer(help="grounded-qa: verifiable-citation RAG over FastAPI docs.")
+index_app = typer.Typer(help="Build, inspect, and query the SQLite/FTS5 chunk index.")
+app.add_typer(index_app, name="index")
 
 
 @app.callback()
@@ -153,3 +162,92 @@ def chunk_docs_command(
     doc_ids = {c.doc for c in chunks}
     typer.echo(f"Chunked {len(doc_ids)} documents into {count} chunks")
     typer.echo(f"Output: {output_path}")
+
+
+def _format_bytes(size: int) -> str:
+    value = float(size)
+    for unit in ("B", "KiB", "MiB", "GiB"):
+        if value < 1024 or unit == "GiB":
+            return f"{value:.1f} {unit}" if unit != "B" else f"{int(value)} B"
+        value /= 1024
+    return f"{size} B"
+
+
+@index_app.command("build")
+def index_build_command(
+    chunks_path: Annotated[
+        Path | None, typer.Option("--chunks", help="Input chunks.jsonl path.")
+    ] = None,
+    db_path: Annotated[
+        Path | None, typer.Option("--db", help="SQLite index database path.")
+    ] = None,
+) -> None:
+    """Build or upsert the SQLite + FTS5 index from chunks.jsonl."""
+    settings = get_settings()
+    input_path = chunks_path or (settings.data_dir / "processed" / "chunks.jsonl")
+    target_db = db_path or settings.index_db_path
+    try:
+        chunks = read_chunks_jsonl(input_path)
+        stats = build_index(chunks, target_db)
+    except (FileNotFoundError, ValueError, OSError, sqlite3.Error) as exc:
+        typer.echo(f"Failed to build index: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(f"Indexed {stats.total} chunks into {target_db}")
+    typer.echo(
+        f"Added: {stats.added}, updated: {stats.updated}, "
+        f"unchanged: {stats.unchanged}, removed: {stats.removed}"
+    )
+    typer.echo(f"Corpus SHA-256: {stats.corpus_sha256}")
+
+
+@index_app.command("stats")
+def index_stats_command(
+    db_path: Annotated[
+        Path | None, typer.Option("--db", help="SQLite index database path.")
+    ] = None,
+) -> None:
+    """Show row counts, FTS sync status, size, and corpus fingerprint of the index."""
+    settings = get_settings()
+    target_db = db_path or settings.index_db_path
+    try:
+        stats = get_index_stats(target_db)
+    except (FileNotFoundError, ValueError, sqlite3.Error) as exc:
+        typer.echo(f"Failed to read index stats: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(f"Database: {stats['db_path']} ({_format_bytes(int(stats['db_size_bytes']))})")
+    typer.echo(f"Documents: {stats['document_count']}")
+    typer.echo(f"Chunks: {stats['chunk_count']}")
+    typer.echo(f"FTS rows: {stats['fts_count']} (synced: {stats['fts_synced']})")
+    typer.echo(f"Corpus SHA-256: {stats['corpus_sha256']}")
+    typer.echo(f"Built at: {stats['built_at']}")
+    typer.echo("Top documents by chunk count:")
+    for item in stats["top_documents"]:
+        typer.echo(f"  {item['doc']}: {item['chunks']}")
+
+
+@index_app.command("search")
+def index_search_command(
+    query: Annotated[str, typer.Argument(help="BM25 keyword query.")],
+    db_path: Annotated[
+        Path | None, typer.Option("--db", help="SQLite index database path.")
+    ] = None,
+    limit: Annotated[int, typer.Option("--limit", "-k", min=1)] = 5,
+) -> None:
+    """Run a BM25 keyword query against the indexed chunks."""
+    settings = get_settings()
+    target_db = db_path or settings.index_db_path
+    try:
+        hits = search_bm25(target_db, query, limit=limit)
+    except (FileNotFoundError, ValueError, sqlite3.Error) as exc:
+        typer.echo(f"Search failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    if not hits:
+        typer.echo("No matches.")
+        return
+    for rank, hit in enumerate(hits, start=1):
+        preview = hit.text.replace("\n", " ")[:120]
+        typer.echo(f"{rank}. {hit.id} (bm25={hit.bm25:.2f}) [{hit.section}]")
+        typer.echo(f"   {preview}")
