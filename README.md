@@ -7,7 +7,7 @@ and an independent verification layer checks each quote against the indexed sour
 
 ## Status
 
-Step 6 of 20 complete — bge dense embeddings persisted. See [`PLAN.md`](PLAN.md) for the full roadmap.
+Step 7 of 20 complete — BM25 retriever working. See [`PLAN.md`](PLAN.md) for the full roadmap.
 
 - [x] Phase 1 — Foundations
   - [x] 1. Repo scaffold
@@ -17,7 +17,7 @@ Step 6 of 20 complete — bge dense embeddings persisted. See [`PLAN.md`](PLAN.m
   - [x] 5. Index store (SQLite + FTS5)
 - [ ] Phase 2 — Retrieval (steps 6–9)
   - [x] 6. Embedding indexer
-  - [ ] 7. BM25 retriever
+  - [x] 7. BM25 retriever
   - [ ] 8. Dense retriever + RRF fusion
   - [ ] 9. Retrieval-only eval seed
 - [ ] Phase 3 — Generation & provenance (steps 10–13)
@@ -114,6 +114,9 @@ uv run grounded-qa index search "dependency injection security" --limit 3
 # Re-runs skip embedding when the corpus fingerprint and model are unchanged.
 uv run grounded-qa embed build
 uv run grounded-qa embed stats
+
+# Retrieve top-k chunks with the FTS5 BM25 retriever
+uv run grounded-qa retrieve "how to add response headers" --top-k 3
 
 uv run uvicorn --factory grounded_qa.service.app:create_app --reload
 # GET http://127.0.0.1:8000/health → {"status":"ok","version":"0.1.0"}

@@ -17,6 +17,7 @@ from grounded_qa.ingest.parse import (
     read_sections_jsonl,
     write_sections_jsonl,
 )
+from grounded_qa.retrieval.bm25 import BM25Retriever
 from grounded_qa.retrieval.embeddings import (
     DEFAULT_MODEL_NAME,
     LazyEmbeddingStore,
@@ -324,3 +325,29 @@ def embed_stats_command(
     if input_path.is_file():
         current_sha = compute_corpus_sha256(read_chunks_jsonl(input_path))
         typer.echo(f"Current chunks fingerprint match: {current_sha == corpus_sha}")
+
+
+@app.command("retrieve")
+def retrieve_command(
+    query: Annotated[str, typer.Argument(help="Search query.")],
+    db_path: Annotated[
+        Path | None, typer.Option("--db", help="SQLite index database path.")
+    ] = None,
+    top_k: Annotated[int, typer.Option("--top-k", "-k", min=1)] = 5,
+) -> None:
+    """Retrieve top-k chunks with the BM25 retriever."""
+    target_db = db_path or get_settings().index_db_path
+    retriever = BM25Retriever(target_db, top_k=top_k)
+    try:
+        results = retriever.retrieve(query)
+    except (FileNotFoundError, ValueError) as exc:
+        typer.echo(f"Retrieval failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    if not results:
+        typer.echo("No matching chunks.")
+        return
+    for rank, hit in enumerate(results, start=1):
+        preview = hit.text.replace("\n", " ")[:120]
+        typer.echo(f"{rank}. {hit.id} (score={hit.score:.3f}) [{hit.section}]")
+        typer.echo(f"   {preview}")
