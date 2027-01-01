@@ -7,7 +7,7 @@ and an independent verification layer checks each quote against the indexed sour
 
 ## Status
 
-Phase 1 (steps 1–5) complete — corpus indexed in SQLite + FTS5. See [`PLAN.md`](PLAN.md) for the full roadmap.
+Step 6 of 20 complete — bge dense embeddings persisted. See [`PLAN.md`](PLAN.md) for the full roadmap.
 
 - [x] Phase 1 — Foundations
   - [x] 1. Repo scaffold
@@ -16,6 +16,10 @@ Phase 1 (steps 1–5) complete — corpus indexed in SQLite + FTS5. See [`PLAN.m
   - [x] 4. Section-aware chunker
   - [x] 5. Index store (SQLite + FTS5)
 - [ ] Phase 2 — Retrieval (steps 6–9)
+  - [x] 6. Embedding indexer
+  - [ ] 7. BM25 retriever
+  - [ ] 8. Dense retriever + RRF fusion
+  - [ ] 9. Retrieval-only eval seed
 - [ ] Phase 3 — Generation & provenance (steps 10–13)
 - [ ] Phase 4 — Evals (steps 14–17)
 - [ ] Phase 5 — Service & polish (steps 18–20)
@@ -105,6 +109,11 @@ uv run grounded-qa chunk-docs
 uv run grounded-qa index build
 uv run grounded-qa index stats
 uv run grounded-qa index search "dependency injection security" --limit 3
+
+# Compute bge-small-en-v1.5 embeddings (persisted to data/processed/embeddings.npz)
+# Re-runs skip embedding when the corpus fingerprint and model are unchanged.
+uv run grounded-qa embed build
+uv run grounded-qa embed stats
 
 uv run uvicorn --factory grounded_qa.service.app:create_app --reload
 # GET http://127.0.0.1:8000/health → {"status":"ok","version":"0.1.0"}

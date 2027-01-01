@@ -17,8 +17,14 @@ from grounded_qa.ingest.parse import (
     read_sections_jsonl,
     write_sections_jsonl,
 )
+from grounded_qa.retrieval.embeddings import (
+    DEFAULT_MODEL_NAME,
+    LazyEmbeddingStore,
+    build_embeddings,
+)
 from grounded_qa.retrieval.index import (
     build_index,
+    compute_corpus_sha256,
     get_index_stats,
     read_chunks_jsonl,
     search_bm25,
@@ -27,6 +33,8 @@ from grounded_qa.retrieval.index import (
 app = typer.Typer(help="grounded-qa: verifiable-citation RAG over FastAPI docs.")
 index_app = typer.Typer(help="Build, inspect, and query the SQLite/FTS5 chunk index.")
 app.add_typer(index_app, name="index")
+embed_app = typer.Typer(help="Build and inspect dense chunk embeddings.")
+app.add_typer(embed_app, name="embed")
 
 
 @app.callback()
@@ -251,3 +259,68 @@ def index_search_command(
         preview = hit.text.replace("\n", " ")[:120]
         typer.echo(f"{rank}. {hit.id} (bm25={hit.bm25:.2f}) [{hit.section}]")
         typer.echo(f"   {preview}")
+
+
+@embed_app.command("build")
+def embed_build_command(
+    chunks_path: Annotated[
+        Path | None, typer.Option("--chunks", help="Input chunks.jsonl path.")
+    ] = None,
+    output_path: Annotated[
+        Path | None, typer.Option("--output", "-o", help="Output .npz embeddings path.")
+    ] = None,
+    model_name: Annotated[
+        str, typer.Option("--model", help="Sentence embedding model name.")
+    ] = DEFAULT_MODEL_NAME,
+    batch_size: Annotated[int, typer.Option("--batch-size", min=1)] = 64,
+) -> None:
+    """Embed all chunks with bge-small-en-v1.5 and persist to .npz (skips if unchanged)."""
+    settings = get_settings()
+    input_path = chunks_path or (settings.data_dir / "processed" / "chunks.jsonl")
+    target = output_path or settings.embeddings_path
+    try:
+        chunks = read_chunks_jsonl(input_path)
+        result = build_embeddings(chunks, target, model_name=model_name, batch_size=batch_size)
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        typer.echo(f"Failed to build embeddings: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    if result.skipped:
+        typer.echo(f"Already up to date (skipped embedding): {result.total_chunks} vectors")
+    else:
+        typer.echo(f"Embedded {result.embedded_count} chunks (skipped: False)")
+    typer.echo(f"Model: {result.model_name}")
+    typer.echo(f"Dimensions: {result.dim}")
+    typer.echo(f"Corpus SHA-256: {result.corpus_sha256}")
+    typer.echo(f"Output: {result.output_path}")
+
+
+@embed_app.command("stats")
+def embed_stats_command(
+    embeddings_path: Annotated[
+        Path | None, typer.Option("--embeddings", help="Embeddings .npz path.")
+    ] = None,
+    chunks_path: Annotated[
+        Path | None, typer.Option("--chunks", help="chunks.jsonl path to compare fingerprint.")
+    ] = None,
+) -> None:
+    """Show shape, model, and freshness of the persisted dense index artifact."""
+    settings = get_settings()
+    target = embeddings_path or settings.embeddings_path
+    input_path = chunks_path or (settings.data_dir / "processed" / "chunks.jsonl")
+    store = LazyEmbeddingStore(target)
+    typer.echo(f"Loaded on startup: {store.loaded}")
+    try:
+        vectors = store.vectors
+    except (FileNotFoundError, ValueError) as exc:
+        typer.echo(f"Failed to read embeddings: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(f"Shape: {vectors.shape}")
+    typer.echo(f"Model: {store.model_name}")
+    corpus_sha = store.corpus_sha256
+    typer.echo(f"Stored corpus SHA-256: {corpus_sha}")
+
+    if input_path.is_file():
+        current_sha = compute_corpus_sha256(read_chunks_jsonl(input_path))
+        typer.echo(f"Current chunks fingerprint match: {current_sha == corpus_sha}")
